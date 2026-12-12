@@ -2,11 +2,14 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, Plus, Phone, Mail, Car, Trash2, ChevronRight, X, Megaphone } from 'lucide-react'
 import { useApp } from '../context/AppContext'
+import { useAuth } from '../context/AuthContext'
 import { ORIGENS_CLIENTE } from '../utils/origemCliente'
+import { statusColor } from './OrdensServico'
 
 export default function Clientes() {
   const navigate = useNavigate()
-  const { clientes, setClientes, veiculos, ordens, veiculosPorCliente, ordensPorCliente, getVeiculo } = useApp()
+  const { podeVerPrecos } = useAuth()
+  const { clientes, setClientes, veiculos, ordens, veiculosPorCliente, ordensPorCliente, getVeiculo, totalOrdem } = useApp()
   const [busca, setBusca] = useState('')
   const [detalhe, setDetalhe] = useState(null)
 
@@ -40,13 +43,6 @@ export default function Clientes() {
   const clienteDetalhe = detalhe ? clientes.find(c => c.id === detalhe) : null
   const veiculosDetalhe = clienteDetalhe ? veiculosPorCliente(clienteDetalhe.id) : []
   const ordensDetalhe = clienteDetalhe ? ordensPorCliente(clienteDetalhe.id) : []
-
-  const statusColor = {
-    'Em andamento': 'bg-blue-100 text-blue-700',
-    'Aguardando': 'bg-yellow-100 text-yellow-700',
-    'Concluída': 'bg-green-100 text-green-700',
-    'Cancelada': 'bg-red-100 text-red-700',
-  }
 
   return (
     <div className="flex gap-5 h-full flex-col lg:flex-row">
@@ -254,10 +250,12 @@ export default function Clientes() {
                 <div key={o.id} className="px-4 py-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-mono text-slate-400">{o.id}</span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor[o.status]}`}>{o.status}</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor[o.status] || 'bg-slate-100 text-slate-600'}`}>{o.status}</span>
                   </div>
-                  <p className="text-xs text-slate-600 mt-1 truncate">{o.servico}</p>
-                  <p className="text-xs font-semibold text-slate-700">R$ {o.valor}</p>
+                  <p className="text-xs text-slate-600 mt-1 truncate">{o.descricaoProblema || o.servico}</p>
+                  {podeVerPrecos && (
+                    <p className="text-xs font-semibold text-slate-700">R$ {totalOrdem(o).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                  )}
                 </div>
               ))}
             </div>
