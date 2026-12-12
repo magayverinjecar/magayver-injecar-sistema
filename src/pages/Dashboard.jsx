@@ -2,19 +2,16 @@ import { useApp } from '../context/AppContext'
 import { ClipboardList, Users, DollarSign, Package, TrendingUp, Clock, CheckCircle, AlertCircle } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { variacao } from '../utils/periodo'
-
-const statusColor = {
-  'Em andamento': 'bg-blue-100 text-blue-700',
-  'Aguardando': 'bg-yellow-100 text-yellow-700',
-  'Concluída': 'bg-green-100 text-green-700',
-  'Cancelada': 'bg-red-100 text-red-700',
-}
+import { SITUACOES_OS, situacaoPorId, naSituacao } from '../utils/filtroLista'
+import { statusColor } from './OrdensServico'
 
 export default function Dashboard() {
   const { clientes, ordens, resumoFinanceiro, estoqueAlerta, agenda, aReceber, getCliente, getVeiculo, totalOrdem } = useApp()
   const navigate = useNavigate()
 
-  const ordensAbertas = ordens.filter(o => o.status !== 'Concluída' && o.status !== 'Cancelada')
+  // "Aberta" é a mesma do botão "Abertas" da lista de OS. Antes era "tudo que
+  // não está concluído nem cancelado" — e toda OS já ENTREGUE entrava na conta.
+  const ordensAbertas = ordens.filter(o => naSituacao(situacaoPorId(SITUACOES_OS, 'abertas'), o.status))
   const ordensConcluidas = ordens.filter(o => o.status === 'Concluída')
   const fmt = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
@@ -96,7 +93,7 @@ export default function Dashboard() {
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-mono text-slate-400">{os.id}</span>
-                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor[os.status]}`}>{os.status}</span>
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusColor[os.status] || 'bg-slate-100 text-slate-600'}`}>{os.status}</span>
                       {os.status === 'Concluída' && !os.pago && (
                         <span className="text-xs bg-orange-100 text-orange-600 px-2 py-0.5 rounded-full font-medium">A receber</span>
                       )}
