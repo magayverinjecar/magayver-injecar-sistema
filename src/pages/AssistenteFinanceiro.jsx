@@ -2,25 +2,10 @@ import { useState, useMemo, useRef, useEffect } from 'react'
 import { Brain, Send, Bot, User, Sparkles } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import gerarId from '../utils/id'
-import { parseValorBR } from '../utils/numero'
-
-// Parser único em utils/numero.js — a cópia local lia "1.500" como 1,5.
-const parseVal = parseValorBR
+import { dadosDoAssistente } from '../utils/assistente'
 
 function fmt(v) {
   return 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
-
-function brToDate(str) {
-  if (!str) return null
-  const [datePart] = str.split(' ')
-  const [d, m, y] = datePart.split('/')
-  if (!d || !m || !y) return null
-  return new Date(`${y}-${m}-${d}`)
-}
-
-function mesAno(date) {
-  return `${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`
 }
 
 function nomeMes(num) {
@@ -54,6 +39,15 @@ const sugestoes = [
     'Quantos agendamentos tenho hoje?',
   ]},
 ]
+
+// Lista comprida vira parede de texto no balão — mostra o começo e diz quantos faltam.
+function listar(itens, linha, limite = 10) {
+  let t = itens.slice(0, limite).map(i => linha(i) + '\n').join('')
+  if (itens.length > limite) t += `... e mais ${itens.length - limite}.\n`
+  return t
+}
+
+const medalha = (i) => ['🥇', '🥈', '🥉'][i] || `${i + 1}º`
 
 function DigitandoDots() {
   return (
@@ -93,124 +87,26 @@ export default function AssistenteFinanceiro() {
     fimRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [mensagens, pensando])
 
-  const hoje = new Date()
-  const mesAtual = mesAno(hoje)
-  const mesAnterior = mesAno(new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1))
-  const hojeStr = hoje.toLocaleDateString('pt-BR')
-
-  const dados = useMemo(() => {
-    const receitasPorMes = {}, despesasPorMes = {}
-    financeiro.forEach(l => {
-      // Boleto ainda não pago não é despesa realizada. Sem este filtro o
-      // Assistente dava um número e o Painel/Financeiro davam outro, porque
-      // só eles descontavam os pendentes.
-      if (l.pendente) return
-      const d = brToDate(l.data)
-      if (!d) return
-      const k = mesAno(d)
-      if (l.tipo === 'receita') receitasPorMes[k] = (receitasPorMes[k] || 0) + parseVal(l.valor)
-      else despesasPorMes[k] = (despesasPorMes[k] || 0) + parseVal(l.valor)
-    })
-
-    const recMes = receitasPorMes[mesAtual] || 0
-    const recAnt = receitasPorMes[mesAnterior] || 0
-    const despMes = despesasPorMes[mesAtual] || 0
-    const lucroMes = recMes - despMes
-    const variacaoRec = recAnt > 0 ? ((recMes - recAnt) / recAnt) * 100 : null
-    const margemLucro = recMes > 0 ? (lucroMes / recMes) * 100 : 0
-
-    let melhorMes = null, melhorLucro = -Infinity
-    Object.keys(receitasPorMes).forEach(k => {
-      const l = (receitasPorMes[k] || 0) - (despesasPorMes[k] || 0)
-      if (l > melhorLucro) { melhorLucro = l; melhorMes = k }
-    })
-
-    const osAbertas = ordens.filter(o => ['Aberta','Em andamento','Aguardando peças'].includes(o.status))
-    const osConcluidas = ordens.filter(o => ['Concluída','Entregue'].includes(o.status))
-    const osAtrasadas = osAbertas.filter(o => {
-      const d = brToDate(o.data || o.dataEntrada)
-      return d && (hoje - d) / 86400000 > 3
-    })
-
-    const valoresOS = osConcluidas.map(o => totalOrdem(o)).filter(v => v > 0)
-    const ticketMedio = valoresOS.length > 0 ? valoresOS.reduce((a, b) => a + b, 0) / valoresOS.length : 0
-
-    const osMes = osConcluidas.filter(o => {
-      const d = brToDate(o.data || o.dataConclusao || o.dataEntrada)
-      return d && mesAno(d) === mesAtual
-    })
-
-    const porMecanico = {}
-    osConcluidas.forEach(o => {
-      if (o.mecanicoId) porMecanico[o.mecanicoId] = (porMecanico[o.mecanicoId] || 0) + 1
-    })
-    const mecanicoTopEntry = Object.entries(porMecanico).sort((a, b) => b[1] - a[1])[0]
-    const mecanicoNome = mecanicoTopEntry ? (funcionarios.find(f => f.id === Number(mecanicoTopEntry[0]))?.nome || 'Desconhecido') : null
-
-    const contServicos = {}
-    ordens.forEach(o => { const s = o.servico || o.descricaoProblema || ''; if (s) contServicos[s] = (contServicos[s] || 0) + 1 })
-    const servicoTop = Object.entries(contServicos).sort((a, b) => b[1] - a[1])[0]
-
-    const orcTotal = orcamentos.length
-    const orcAprovados = orcamentos.filter(o => o.status === 'Aprovado').length
-    const taxaConversao = orcTotal > 0 ? (orcAprovados / orcTotal) * 100 : null
-
-    const atividadeCliente = {}
-    ordens.forEach(o => {
-      const d = brToDate(o.data || o.dataEntrada)
-      if (!d || !o.clienteId) return
-      if (!atividadeCliente[o.clienteId] || d > atividadeCliente[o.clienteId]) atividadeCliente[o.clienteId] = d
-    })
-    const inativos = clientes.filter(c => {
-      const ult = atividadeCliente[c.id]
-      return !ult || (hoje - ult) / 86400000 > 90
-    })
-
-    const valorCliente = {}
-    osConcluidas.forEach(o => {
-      if (o.clienteId) valorCliente[o.clienteId] = (valorCliente[o.clienteId] || 0) + totalOrdem(o)
-    })
-    const topClientes = Object.entries(valorCliente)
-      .sort((a, b) => b[1] - a[1]).slice(0, 5)
-      .map(([id, val]) => ({ cliente: clientes.find(c => c.id === Number(id)), val }))
-      .filter(x => x.cliente)
-
-    const clientesNovosMes = clientes.filter(c => { const d = brToDate(c.dataCadastro); return d && mesAno(d) === mesAtual })
-
-    const contModelos = {}
-    veiculos.forEach(v => { const m = v.modelo || 'Desconhecido'; contModelos[m] = (contModelos[m] || 0) + 1 })
-    const modeloTop = Object.entries(contModelos).sort((a, b) => b[1] - a[1])[0]
-
-    const itensCriticos = estoque.filter(i => Number(i.estoque) < Number(i.minimo))
-    // <= 0: desde o kardex o saldo pode ficar NEGATIVO (saiu mais peça do que o
-    // sistema conhecia) — e esse é o caso mais urgente, não pode sumir da lista.
-    const itensSemEstoque = estoque.filter(i => Number(i.estoque) <= 0)
-    const valorTotalEstoque = estoque.reduce((s, i) => s + parseVal(i.preco) * Number(i.estoque), 0)
-
-    const agendaHoje = agenda.filter(a => a.data === hojeStr)
-
-    return {
-      recMes, recAnt, despMes, lucroMes, variacaoRec, margemLucro,
-      melhorMes, melhorLucro, osAbertas, osConcluidas, osAtrasadas,
-      ticketMedio, osMes, porMecanico, mecanicoNome,
-      servicoTop, taxaConversao, orcTotal, orcAprovados,
-      inativos, topClientes, clientesNovosMes, modeloTop,
-      itensCriticos, itensSemEstoque, valorTotalEstoque, agendaHoje,
-    }
-  }, [clientes, veiculos, ordens, estoque, financeiro, funcionarios, orcamentos, agenda])
+  // As contas moram em utils/assistente.js: esta tela só escreve a resposta.
+  const dados = useMemo(
+    () => dadosDoAssistente({ clientes, veiculos, ordens, estoque, financeiro, funcionarios, orcamentos, agenda, totalOrdem }),
+    // `totalOrdem` é recriada a cada render e só depende da própria OS.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clientes, veiculos, ordens, estoque, financeiro, funcionarios, orcamentos, agenda],
+  )
 
   function gerarTexto(pergunta) {
     const d = dados
+    const hoje = new Date()
 
     if (pergunta.includes('faturamento este mês')) {
-      const [m, a] = mesAtual.split('/')
-      let texto = `📊 Faturamento de ${nomeMes(Number(m)-1)} de ${a}:\n\n`
-      texto += `• Total faturado: ${fmt(d.recMes)}\n`
+      let texto = `📊 Faturamento de ${nomeMes(hoje.getMonth())} de ${hoje.getFullYear()}:\n\n`
+      texto += `• Entrou no mês: ${fmt(d.doMes.receitas)}\n`
       texto += `• OS concluídas no mês: ${d.osMes.length}\n`
-      if (d.variacaoRec !== null) {
-        const sinal = d.variacaoRec >= 0 ? '▲' : '▼'
-        texto += `• Variação vs mês anterior: ${sinal} ${Math.abs(d.variacaoRec).toFixed(1)}%\n`
-        texto += `• Mês anterior: ${fmt(d.recAnt)}\n`
+      if (d.variacaoReceita !== null) {
+        const sinal = d.variacaoReceita >= 0 ? '▲' : '▼'
+        texto += `• Contra o mesmo período do mês passado: ${sinal} ${Math.abs(d.variacaoReceita).toFixed(1).replace('.', ',')}%\n`
+        texto += `• Até este dia, no mês passado: ${fmt(d.doMesPassado.receitas)}\n`
       } else {
         texto += `• Sem dados do mês anterior para comparar.\n`
       }
@@ -218,12 +114,13 @@ export default function AssistenteFinanceiro() {
     }
 
     if (pergunta.includes('margem de lucro')) {
+      if (d.doMes.receitas <= 0) return `Ainda não entrou nenhum dinheiro neste mês, então não há margem para calcular.\n\n• Despesas até agora: ${fmt(d.doMes.despesas)}`
       const status = d.margemLucro >= 30 ? '✅ Saudável' : d.margemLucro >= 10 ? '⚠️ Moderada' : '🚨 Baixa'
       let texto = `💰 Margem de lucro deste mês:\n\n`
-      texto += `• Receita total: ${fmt(d.recMes)}\n`
-      texto += `• Despesas: ${fmt(d.despMes)}\n`
-      texto += `• Lucro líquido: ${fmt(d.lucroMes)}\n`
-      texto += `• Margem: ${d.margemLucro.toFixed(1)}% — ${status}\n\n`
+      texto += `• Receita total: ${fmt(d.doMes.receitas)}\n`
+      texto += `• Despesas: ${fmt(d.doMes.despesas)}\n`
+      texto += `• Lucro líquido: ${fmt(d.doMes.lucro)}\n`
+      texto += `• Margem: ${d.margemLucro.toFixed(1).replace('.', ',')}% — ${status}\n\n`
       if (d.margemLucro >= 30) texto += `O negócio está em boa situação financeira.`
       else if (d.margemLucro >= 10) texto += `Recomendo revisar as despesas para melhorar a margem.`
       else texto += `Atenção: as despesas estão consumindo a maior parte da receita.`
@@ -233,7 +130,7 @@ export default function AssistenteFinanceiro() {
     if (pergunta.includes('ticket médio')) {
       let texto = `🔧 Ticket médio por OS:\n\n`
       texto += `• Valor médio: ${fmt(d.ticketMedio)}\n`
-      texto += `• Baseado em: ${d.osConcluidas.length} OS concluída(s)\n\n`
+      texto += `• Baseado em: ${d.osComValor} OS concluída(s) ou entregue(s)\n\n`
       if (d.ticketMedio >= 200) texto += `✅ Ticket em bom nível.`
       else if (d.ticketMedio > 0) texto += `💡 Considere oferecer serviços adicionais para aumentar o valor por atendimento.`
       else texto += `Nenhuma OS concluída registrada ainda.`
@@ -242,10 +139,9 @@ export default function AssistenteFinanceiro() {
 
     if (pergunta.includes('mês mais lucrativo')) {
       if (!d.melhorMes) return `Sem dados financeiros suficientes para calcular.`
-      const [m, a] = d.melhorMes.split('/')
       let texto = `⭐ Mês mais lucrativo:\n\n`
-      texto += `• Mês: ${nomeMes(Number(m)-1)} de ${a}\n`
-      texto += `• Lucro neste mês: ${fmt(d.melhorLucro)}\n\n`
+      texto += `• Mês: ${nomeMes(d.melhorMes.mes)} de ${d.melhorMes.ano}\n`
+      texto += `• Lucro neste mês: ${fmt(d.melhorMes.lucro)}\n\n`
       texto += `Este foi o período com maior resultado líquido registrado no sistema.`
       return texto
     }
@@ -253,34 +149,26 @@ export default function AssistenteFinanceiro() {
     if (pergunta.includes('OS estão em aberto')) {
       let texto = `📋 Situação das ordens de serviço:\n\n`
       texto += `• OS abertas no momento: ${d.osAbertas.length}\n`
-      texto += `• OS atrasadas (mais de 3 dias): ${d.osAtrasadas.length}\n`
-      texto += `• OS concluídas no histórico: ${d.osConcluidas.length}\n`
-      if (d.osAbertas.length > 0) {
-        texto += `\nOS abertas:\n`
-        d.osAbertas.slice(0, 5).forEach(o => { texto += `  — ${o.id} · ${o.status}\n` })
-        if (d.osAbertas.length > 5) texto += `  ... e mais ${d.osAbertas.length - 5} outras.`
-      }
+      texto += `• Abertas há mais de 3 dias: ${d.osAtrasadas.length}\n`
+      texto += `• Prontas, esperando o cliente: ${d.osProntas.length}\n`
+      texto += `• Concluídas ou entregues no histórico: ${d.osConcluidas.length}\n`
+      if (d.osAbertas.length > 0) texto += `\nOS abertas:\n` + listar(d.osAbertas, o => `  — ${o.id} · ${o.status}`, 5)
       return texto
     }
 
     if (pergunta.includes('mecânico é mais produtivo')) {
-      if (!d.mecanicoNome) return `Nenhuma OS está vinculada a um mecânico ainda.\n\nAtribua um mecânico nas ordens de serviço para ver o ranking.`
-      let texto = `👨‍🔧 Ranking de produtividade por mecânico:\n\n`
-      Object.entries(d.porMecanico)
-        .sort((a, b) => b[1] - a[1])
-        .forEach(([id, qtd], i) => {
-          const f = funcionarios.find(f => f.id === Number(id))
-          const medalha = i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉'
-          texto += `${medalha} ${f?.nome || 'Desconhecido'}: ${qtd} OS concluída(s)\n`
-        })
+      if (d.mecanicos.length === 0) return `Nenhum serviço concluído tem reparador marcado ainda.\n\nEscolha quem fez cada serviço na OS para ver o ranking.`
+      let texto = `👨‍🔧 OS concluídas por mecânico (todo o histórico):\n\n`
+      d.mecanicos.forEach((m, i) => { texto += `${medalha(i)} ${m.nome}: ${m.quantidade} OS\n` })
       return texto
     }
 
     if (pergunta.includes('serviço é mais realizado')) {
-      if (!d.servicoTop) return `Sem OS cadastradas ainda.`
+      if (!d.servicoTop) return `Nenhum serviço concluído registrado ainda.`
       let texto = `🔩 Serviço mais realizado na oficina:\n\n`
-      texto += `• Serviço: ${d.servicoTop[0]}\n`
-      texto += `• Realizado: ${d.servicoTop[1]} vez(es)\n\n`
+      texto += `• Serviço: ${d.servicoTop.nome}\n`
+      texto += `• Realizado: ${d.servicoTop.quantidade.toLocaleString('pt-BR')} vez(es)\n`
+      texto += `• Faturou: ${fmt(d.servicoTop.faturamento)}\n\n`
       texto += `💡 Mantenha em estoque os itens utilizados neste serviço para agilizar os atendimentos.`
       return texto
     }
@@ -289,9 +177,9 @@ export default function AssistenteFinanceiro() {
       if (d.taxaConversao === null) return `Nenhum orçamento registrado no sistema ainda.`
       let texto = `📄 Taxa de conversão de orçamentos:\n\n`
       texto += `• Total de orçamentos: ${d.orcTotal}\n`
-      texto += `• Aprovados: ${d.orcAprovados}\n`
+      texto += `• Aprovados (inclui os que viraram OS): ${d.orcAprovados}\n`
       texto += `• Taxa de conversão: ${d.taxaConversao.toFixed(0)}%\n\n`
-      if (d.taxaConversao >= 50) texto += `✅ Boa taxa — mais da metade dos orçamentos viram serviço.`
+      if (d.taxaConversao >= 50) texto += `✅ Boa taxa — metade ou mais dos orçamentos viram serviço.`
       else texto += `💡 Taxa abaixo de 50%. Tente responder mais rápido ou revisar os preços.`
       return texto
     }
@@ -299,31 +187,25 @@ export default function AssistenteFinanceiro() {
     if (pergunta.includes('clientes mais valiosos')) {
       if (d.topClientes.length === 0) return `Sem OS concluídas com clientes vinculados ainda.`
       let texto = `👑 Top clientes por valor gasto:\n\n`
-      d.topClientes.forEach(({ cliente, val }, i) => {
-        const medalha = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i+1}º`
-        texto += `${medalha} ${cliente.nome}: ${fmt(val)}\n`
-      })
+      d.topClientes.forEach((c, i) => { texto += `${medalha(i)} ${c.nome}: ${fmt(c.faturamento)}\n` })
       return texto
     }
 
     if (pergunta.includes('inativos')) {
-      if (d.inativos.length === 0) return `✅ Ótimo! Todos os clientes tiveram atividade nos últimos 90 dias.`
+      const nuncaVieram = d.semVisita > 0 ? `\n${d.semVisita} cadastrado(s) sem nenhuma OS ficaram fora desta conta.\n` : ''
+      if (d.inativos.length === 0) return `✅ Ótimo! Nenhum cliente está há mais de 90 dias sem voltar.\n${nuncaVieram}`
       let texto = `⏰ Clientes sem retorno há mais de 90 dias:\n\n`
       texto += `• Total: ${d.inativos.length} cliente(s)\n\n`
-      d.inativos.slice(0, 8).forEach(c => { texto += `• ${c.nome} — ${c.telefone || 'sem telefone'}\n` })
-      if (d.inativos.length > 8) texto += `... e mais ${d.inativos.length - 8} outros.\n`
+      texto += listar(d.inativos, c => `• ${c.nome} — ${c.telefone || 'sem telefone'}`, 8)
+      texto += nuncaVieram
       texto += `\n💡 Uma mensagem simples pode trazer esses clientes de volta.`
       return texto
     }
 
     if (pergunta.includes('clientes novos')) {
-      const [m, a] = mesAtual.split('/')
-      let texto = `🆕 Clientes novos em ${nomeMes(Number(m)-1)}:\n\n`
-      texto += `• Total: ${d.clientesNovosMes.length} cliente(s) cadastrado(s)\n`
-      if (d.clientesNovosMes.length > 0) {
-        texto += `\nNomes:\n`
-        d.clientesNovosMes.forEach(c => { texto += `• ${c.nome}\n` })
-      }
+      let texto = `🆕 Clientes novos em ${nomeMes(hoje.getMonth())}:\n\n`
+      texto += `• Total: ${d.clientesNovosMes.length} cliente(s) que vieram pela primeira vez\n`
+      if (d.clientesNovosMes.length > 0) texto += `\nNomes:\n` + listar(d.clientesNovosMes, c => `• ${c.nome}`, 15)
       return texto
     }
 
@@ -337,39 +219,39 @@ export default function AssistenteFinanceiro() {
     }
 
     if (pergunta.includes('falta ou críticos')) {
-      if (d.itensCriticos.length === 0) return `✅ Estoque em ordem! Nenhum item está abaixo do mínimo.`
+      if (d.itensSemEstoque.length + d.itensAbaixo.length === 0) return `✅ Estoque em ordem! Nenhum item está no mínimo ou abaixo dele.`
       let texto = `📦 Itens com estoque crítico:\n\n`
       if (d.itensSemEstoque.length > 0) {
-        texto += `🔴 ZERADOS OU NEGATIVOS (urgente):\n`
-        d.itensSemEstoque.forEach(i => { texto += `• ${i.nome}${Number(i.estoque) < 0 ? ` (saldo ${i.estoque} — acerte por ajuste)` : ''}\n` })
+        texto += `🔴 ZERADOS OU NEGATIVOS (${d.itensSemEstoque.length}):\n`
+        texto += listar(d.itensSemEstoque, i => `• ${i.nome}${Number(i.estoque) < 0 ? ` (saldo ${i.estoque} — acerte por ajuste)` : ''}`)
         texto += `\n`
       }
-      const abaixo = d.itensCriticos.filter(i => Number(i.estoque) > 0)
-      if (abaixo.length > 0) {
-        texto += `🟡 ABAIXO DO MÍNIMO:\n`
-        abaixo.forEach(i => { texto += `• ${i.nome}: ${i.estoque} un (mín: ${i.minimo})\n` })
+      if (d.itensAbaixo.length > 0) {
+        texto += `🟡 NO MÍNIMO OU ABAIXO (${d.itensAbaixo.length}):\n`
+        texto += listar(d.itensAbaixo, i => `• ${i.nome}: ${i.estoque} un (mín: ${i.minimo})`)
       }
       return texto
     }
 
     if (pergunta.includes('valor total do meu estoque')) {
       let texto = `📦 Valor total do estoque:\n\n`
-      texto += `• Valor total: ${fmt(d.valorTotalEstoque)}\n`
-      texto += `• Itens cadastrados: ${estoque.length}\n`
-      texto += `• Itens críticos: ${d.itensCriticos.length}\n`
-      texto += `• Itens zerados ou negativos: ${d.itensSemEstoque.length}`
+      texto += `• Pelo preço de custo: ${fmt(d.estoqueCusto)}\n`
+      texto += `• Pelo preço de venda: ${fmt(d.estoqueVenda)}\n`
+      texto += `• Peças cadastradas: ${d.itensAtivos}\n`
+      texto += `• No mínimo ou abaixo: ${d.itensAbaixo.length}\n`
+      texto += `• Zeradas ou negativas: ${d.itensSemEstoque.length}`
       return texto
     }
 
     if (pergunta.includes('agendamentos tenho hoje')) {
-      let texto = `📅 Agendamentos para hoje (${hojeStr}):\n\n`
+      let texto = `📅 Agendamentos para hoje (${hoje.toLocaleDateString('pt-BR')}):\n\n`
       texto += `• Total: ${d.agendaHoje.length} agendamento(s)\n`
       if (d.agendaHoje.length > 0) {
         texto += `\nDetalhes:\n`
-        d.agendaHoje.forEach(ag => {
-          const c = clientes.find(cl => cl.id === ag.clienteId)
-          texto += `• ${ag.hora} — ${c?.nome || 'Cliente'} · ${ag.servico}\n`
-        })
+        texto += listar(d.agendaHoje, ag => {
+          const nome = clientes.find(cl => cl.id === ag.clienteId)?.nome || ag.nomeCliente || 'Cliente'
+          return `• ${ag.hora} — ${nome} · ${ag.servico || ag.tipo || ''}`
+        }, 20)
       }
       return texto
     }
