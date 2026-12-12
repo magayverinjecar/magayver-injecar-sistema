@@ -101,6 +101,13 @@ export function pecaAtiva(peca) {
   return peca?.ativo !== false
 }
 
+// Peça no mínimo ou abaixo dele. Peça desativada não falta para ninguém: as
+// duplicadas que foram juntadas ficam com saldo zero para sempre, e contá-las
+// enchia o aviso do Início de peça que nem existe mais.
+export function pecaEmFalta(peca) {
+  return pecaAtiva(peca) && Number(peca?.estoque) <= Number(peca?.minimo)
+}
+
 // Procura no cadastro quem já usa este código. Ignora a própria peça (edição)
 // e as inativas por padrão.
 export function pecaComCodigo(estoque, codigo, { ignorarId = null, incluirInativas = false } = {}) {

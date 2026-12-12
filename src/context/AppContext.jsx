@@ -9,6 +9,7 @@ import { intervaloDe, periodoAnteriorDe, resumirFinanceiro } from '../utils/peri
 import gerarId from '../utils/id'
 import { novoIdMovimento, idMovimentoDeterministico } from '../utils/movimentos'
 import { aplicarRegraNasOrdens, derivarMovimentosDaOS, reservasPorPeca } from '../utils/reserva'
+import { pecaEmFalta } from '../utils/pecas'
 import { bloqueioDeConclusao } from '../utils/reparador'
 import { PF, PJ, pareceSaidaPessoal } from '../utils/pessoal'
 import {
@@ -2860,7 +2861,7 @@ export function AppProvider({ children }) {
     return { receitas: total.receitas, despesas: total.despesas, total, mes, mesAnterior }
   }, [financeiro])
 
-  const estoqueAlerta = estoque.filter(i => Number(i.estoque) <= Number(i.minimo))
+  const estoqueAlerta = estoque.filter(pecaEmFalta)
 
   // Reservas: peças comprometidas em OS ainda não aprovadas (derivado das OS,
   // nunca gravado — reserva não é movimento). Mapa String(pecaId) → quantidade.

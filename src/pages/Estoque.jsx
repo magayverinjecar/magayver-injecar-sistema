@@ -8,7 +8,7 @@ import AbaKits from '../components/AbaKits'
 import AbaDuplicadas from '../components/AbaDuplicadas'
 import { kitsDoConfig } from '../utils/kits'
 import { rotuloDoTipo, rotuloDaOrigem, mensagemErroExtrato } from '../utils/movimentos'
-import { pecaAtiva, gruposDuplicados, casaBusca } from '../utils/pecas'
+import { pecaAtiva, pecaEmFalta, gruposDuplicados, casaBusca } from '../utils/pecas'
 import { proximaOrdem, ordenarPor, setaDaColuna } from '../utils/ordenar'
 import { parseValorBR } from '../utils/numero'
 
@@ -142,7 +142,7 @@ export default function Estoque() {
   const totalUnidades = filtrados.reduce((s, i) => s + (Number(i.estoque) || 0), 0)
   const valorEstoque = filtrados.reduce((s, i) => s + (Number(i.estoque) || 0) * parseValorBR(i.precoCusto), 0)
 
-  const emFalta = estoque.filter(i => pecaAtiva(i) && Number(i.estoque) <= Number(i.minimo)).length
+  const emFalta = estoque.filter(pecaEmFalta).length
 
   // Cadastrar e editar peça vivem em `pages/PecaCadastro.jsx`, em tela cheia.
   // São 20 campos em 4 seções — ficha grande é tela em todo o resto do sistema
