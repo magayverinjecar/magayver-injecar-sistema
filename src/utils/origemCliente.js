@@ -162,10 +162,23 @@ function linhaVazia(canal) {
 // motivo do "Não informado" na tabela por canal: no topo pareceriam o melhor
 // anúncio da oficina. O primeiro ainda é gente que veio de anúncio; o segundo
 // talvez nem isso.
+//
+// Cada linha leva junto a lista dos clientes dela (`clientes`), para a tela
+// abrir "quem são" ao clicar no anúncio: quem fez mais serviço primeiro, e
+// entre iguais o cliente novo antes do antigo, porque é o novo que o anúncio
+// trouxe de fato.
 function fecharAnuncios(porAnuncio) {
   const peso = (a) => (a === SEM_ANUNCIO ? 2 : a === ANUNCIO_NAO_SEI ? 1 : 0)
   const linhas = [...porAnuncio.values()]
-    .map(l => ({ ...l, ticket: l.ordens > 0 ? cent(l.faturamento / l.ordens) : 0 }))
+    .map(({ porCliente, ...l }) => ({
+      ...l,
+      ticket: l.ordens > 0 ? cent(l.faturamento / l.ordens) : 0,
+      clientes: [...porCliente.values()].sort((a, b) => {
+        if (b.faturamento !== a.faturamento) return b.faturamento - a.faturamento
+        if (a.novo !== b.novo) return a.novo ? -1 : 1
+        return String(a.nome).localeCompare(String(b.nome), 'pt-BR')
+      }),
+    }))
     .sort((a, b) => {
       if (peso(a.anuncio) !== peso(b.anuncio)) return peso(a.anuncio) - peso(b.anuncio)
       if (b.faturamento !== a.faturamento) return b.faturamento - a.faturamento
@@ -208,16 +221,38 @@ export function tabularOrigem({ clientes, ordens, totalOrdem, intervalo }) {
   // não dá para dizer nem se vieram de anúncio.
   const porAnuncio = new Map()
   const linhaAnuncio = (anuncio) => {
-    if (!porAnuncio.has(anuncio)) porAnuncio.set(anuncio, { anuncio, novos: 0, ordens: 0, faturamento: 0 })
+    if (!porAnuncio.has(anuncio)) {
+      porAnuncio.set(anuncio, { anuncio, novos: 0, ordens: 0, faturamento: 0, porCliente: new Map() })
+    }
     return porAnuncio.get(anuncio)
+  }
+  // O cliente dentro da linha do anúncio: é o "cliente X veio do anúncio Y e
+  // gastou tanto". `chegou` é a data da primeira entrada dele na oficina (zero
+  // quando não tem OS), para a lista separar quem o anúncio trouxe agora de
+  // quem já era cliente e voltou.
+  const clienteDoAnuncio = (anuncio, clienteId) => {
+    const pc = linhaAnuncio(anuncio).porCliente
+    if (!pc.has(clienteId)) {
+      pc.set(clienteId, {
+        id: clienteId,
+        nome: nomeDe.get(clienteId) || 'Sem nome',
+        chegou: primeira.get(clienteId) || 0,
+        novo: false,
+        ordens: 0,
+        faturamento: 0,
+      })
+    }
+    return pc.get(clienteId)
   }
 
   const origemDe = new Map()
   const anuncioDe = new Map()
+  const nomeDe = new Map()
   for (const c of clientes || []) {
     if (c?.id == null) continue
     origemDe.set(String(c.id), origemDoCliente(c))
     anuncioDe.set(String(c.id), anuncioDoCliente(c))
+    nomeDe.set(String(c.id), String(c.nome || '').trim())
   }
 
   // ── Clientes captados no período ──────────────────────────────────────────
@@ -231,7 +266,10 @@ export function tabularOrigem({ clientes, ordens, totalOrdem, intervalo }) {
       linha(origemDe.get(clienteId) || SEM_ORIGEM).novos++
       novosTotal++
       const anuncio = anuncioDe.get(clienteId)
-      if (anuncio) linhaAnuncio(anuncio).novos++
+      if (anuncio) {
+        linhaAnuncio(anuncio).novos++
+        clienteDoAnuncio(anuncio, clienteId).novo = true
+      }
     }
   }
 
@@ -246,7 +284,10 @@ export function tabularOrigem({ clientes, ordens, totalOrdem, intervalo }) {
       linha(origemDoCliente(c)).novos++
       novosTotal++
       const anuncio = anuncioDoCliente(c)
-      if (anuncio) linhaAnuncio(anuncio).novos++
+      if (anuncio) {
+        linhaAnuncio(anuncio).novos++
+        clienteDoAnuncio(anuncio, String(c.id)).novo = true
+      }
     }
   }
 
@@ -277,6 +318,9 @@ export function tabularOrigem({ clientes, ordens, totalOrdem, intervalo }) {
       const la = linhaAnuncio(anuncio)
       la.ordens++
       la.faturamento = cent(la.faturamento + valor)
+      const ca = clienteDoAnuncio(anuncio, id)
+      ca.ordens++
+      ca.faturamento = cent(ca.faturamento + valor)
     }
   }
 
