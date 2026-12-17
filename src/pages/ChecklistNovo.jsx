@@ -6,7 +6,7 @@ import {
   PenTool, Search, Eraser, Smartphone, Link, MessageSquare, Copy, Save
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { ORIGENS_CLIENTE } from '../utils/origemCliente'
+import { ORIGENS_CLIENTE, perguntaAnuncio, opcoesAnuncio } from '../utils/origemCliente'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../supabase'
 
@@ -193,7 +193,7 @@ export default function ChecklistNovo() {
     cpfCnpj: ckEditar.clienteCpfCnpj || '',
     email: ckEditar.clienteEmail || '',
     endereco: '', numero: '', bairro: '', cidadeEstado: '', cep: '',
-    origem: '',
+    origem: '', anuncio: '',
   } : {
     nome: '', telefone: '', telefone2: '', cpfCnpj: '',
     email: '', endereco: '', numero: '', bairro: '', cidadeEstado: '', cep: '',
@@ -201,6 +201,8 @@ export default function ChecklistNovo() {
     // mesma pergunta da Nova Entrada: cliente cadastrado por aqui sem origem
     // cai para sempre em "Não informado" no relatório de canal do Financeiro.
     origem: '',
+    // E a pergunta a mais dela: qual anúncio, só para Facebook/Instagram/WhatsApp.
+    anuncio: '',
   })
 
   // Restaurar endereço completo ao editar
@@ -305,6 +307,7 @@ export default function ChecklistNovo() {
       endereco: c.endereco || '', numero: c.numero || '',
       bairro: c.bairro || '', cidadeEstado: c.cidadeEstado || '', cep: c.cep || '',
       origem: c.origem || '',
+      anuncio: c.anuncio || '',
     })
     setBuscaCliente(c.nome)
     setMostrarDropdown(false)
@@ -478,6 +481,7 @@ export default function ChecklistNovo() {
         if (c.id !== cId) return c
         const dados = { ...cliente }
         if (!String(dados.origem || '').trim()) delete dados.origem
+        if (!String(dados.anuncio || '').trim()) delete dados.anuncio
         return { ...c, ...dados }
       }))
     }
@@ -634,7 +638,7 @@ export default function ChecklistNovo() {
                     setBuscaCliente(e.target.value); setMostrarDropdown(true); setClienteId(null)
                     // Limpa junto: senão o cliente novo herda a origem do que
                     // estava selecionado antes, e ninguém percebe.
-                    setCliente(p => (p.origem ? { ...p, origem: '' } : p))
+                    setCliente(p => (p.origem || p.anuncio ? { ...p, origem: '', anuncio: '' } : p))
                   }}
                   onFocus={() => setMostrarDropdown(true)}
                   onBlur={() => setTimeout(() => setMostrarDropdown(false), 150)}
@@ -738,11 +742,27 @@ export default function ChecklistNovo() {
               <div className="col-span-12 sm:col-span-6">
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">Como nos conheceu</label>
                 <select value={cliente.origem || ''}
-                  onChange={e => setCliente(p => ({ ...p, origem: e.target.value }))}
+                  onChange={e => {
+                    const v = e.target.value
+                    setCliente(p => ({ ...p, origem: v, ...(perguntaAnuncio(v) ? {} : { anuncio: '' }) }))
+                  }}
                   className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300">
                   <option value="">Não perguntado</option>
                   {ORIGENS_CLIENTE.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
+                {/* Mesma pergunta a mais da Nova Entrada, no mesmo lugar. */}
+                {perguntaAnuncio(cliente.origem) && (
+                  <div className="mt-2">
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">Qual anúncio?</label>
+                    <select value={cliente.anuncio || ''}
+                      onChange={e => setCliente(p => ({ ...p, anuncio: e.target.value }))}
+                      aria-label="Qual anúncio trouxe o cliente"
+                      className="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300">
+                      <option value="">Não perguntado</option>
+                      {opcoesAnuncio(cliente.anuncio).map(a => <option key={a} value={a}>{a}</option>)}
+                    </select>
+                  </div>
+                )}
               </div>
             </div>
           </>

@@ -8,7 +8,7 @@ import {
 import { useApp } from '../context/AppContext'
 import { useAuth } from '../context/AuthContext'
 import { supabase, uploadAssinatura } from '../supabase'
-import { ORIGENS_CLIENTE } from '../utils/origemCliente'
+import { ORIGENS_CLIENTE, perguntaAnuncio, opcoesAnuncio } from '../utils/origemCliente'
 import { TIPOS_ATENDIMENTO } from '../utils/tipoAtendimento'
 
 const DASHBOARD_LIGHTS = [
@@ -213,6 +213,9 @@ export default function NovaEntrada() {
     // verdade uma vez: quando o cliente já tem resposta, o campo vem
     // preenchido e a recepção não precisa parar a conversa por causa dele.
     origem: '',
+    // Qual anúncio trouxe o cliente. Só é perguntado quando a origem é
+    // Facebook, Instagram ou WhatsApp (utils/origemCliente.js).
+    anuncio: '',
   })
   // Se o cliente escolhido já tinha resposta gravada. Serve só para o aviso na
   // tela — o campo continua editável, porque resposta errada precisa poder ser
@@ -279,6 +282,7 @@ export default function NovaEntrada() {
       endereco: c.endereco || '', numero: c.numero || '',
       bairro: c.bairro || '', cidadeEstado: c.cidadeEstado || '', cep: c.cep || '',
       origem: c.origem || '',
+      anuncio: c.anuncio || '',
     })
     setOrigemJaTinha(!!String(c.origem || '').trim())
     setBuscaCliente(c.nome)
@@ -469,6 +473,8 @@ export default function NovaEntrada() {
         if (c.id !== cId) return c
         const dados = { ...cliente }
         if (!String(dados.origem || '').trim()) delete dados.origem
+        // O anúncio segue a mesma regra, pelo mesmo motivo.
+        if (!String(dados.anuncio || '').trim()) delete dados.anuncio
         return { ...c, ...dados }
       }))
     }
@@ -609,7 +615,7 @@ export default function NovaEntrada() {
                     // de canal fica envenenado em silêncio. Telefone e e-mail
                     // herdam do mesmo jeito, mas são vistos e corrigidos na hora.
                     setOrigemJaTinha(false)
-                    setCliente(p => (p.origem ? { ...p, origem: '' } : p))
+                    setCliente(p => (p.origem || p.anuncio ? { ...p, origem: '', anuncio: '' } : p))
                   }}
                   onFocus={() => setMostrarDropdown(true)}
                   onBlur={() => setTimeout(() => setMostrarDropdown(false), 150)}
@@ -699,13 +705,37 @@ export default function NovaEntrada() {
                   {origemJaTinha && <span className="ml-1 normal-case font-normal text-slate-400">· já respondeu</span>}
                 </label>
                 <select value={cliente.origem || ''}
-                  onChange={e => setCliente(p => ({ ...p, origem: e.target.value }))}
+                  onChange={e => {
+                    const v = e.target.value
+                    // Trocou para um canal sem anúncio: o anúncio escolhido antes
+                    // sai junto, para não ser gravado num cliente do Google.
+                    setCliente(p => ({ ...p, origem: v, ...(perguntaAnuncio(v) ? {} : { anuncio: '' }) }))
+                  }}
                   className={`w-full border rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300 ${
                     cliente.origem ? 'border-slate-200 text-slate-700' : 'border-slate-200 text-slate-400'
                   }`}>
                   <option value="">Não perguntado</option>
                   {ORIGENS_CLIENTE.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
+                {/* A pergunta a mais mora DENTRO da mesma caixa, logo abaixo da
+                    origem, e só aparece quando faz sentido. Numa caixa própria
+                    ela iria para o fim da ficha no computador, longe de quem a
+                    disparou, e a recepção nem veria que apareceu. Opcional:
+                    nunca trava o salvar. */}
+                {perguntaAnuncio(cliente.origem) && (
+                  <div className="mt-2">
+                    <label className="block text-[11px] font-semibold text-slate-500 mb-1">Qual anúncio?</label>
+                    <select value={cliente.anuncio || ''}
+                      onChange={e => setCliente(p => ({ ...p, anuncio: e.target.value }))}
+                      aria-label="Qual anúncio trouxe o cliente"
+                      className={`w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-300 ${
+                        cliente.anuncio ? 'border-slate-200 text-slate-700' : 'border-slate-200 text-slate-400'
+                      }`}>
+                      <option value="">Não perguntado</option>
+                      {opcoesAnuncio(cliente.anuncio).map(a => <option key={a} value={a}>{a}</option>)}
+                    </select>
+                  </div>
+                )}
               </div>
             </div>
         </div>

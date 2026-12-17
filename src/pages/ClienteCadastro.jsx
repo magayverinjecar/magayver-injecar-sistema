@@ -2,9 +2,9 @@ import { useState } from 'react'
 import { useApp } from '../context/AppContext'
 import gerarId from '../utils/id'
 import TelaCadastro from '../components/TelaCadastro'
-import { ORIGENS_CLIENTE } from '../utils/origemCliente'
+import { ORIGENS_CLIENTE, perguntaAnuncio, opcoesAnuncio } from '../utils/origemCliente'
 
-const VAZIO = { nome: '', telefone: '', email: '', origem: '' }
+const VAZIO = { nome: '', telefone: '', email: '', origem: '', anuncio: '' }
 const INP = 'w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500'
 const ROTULO = 'block text-sm font-medium text-slate-700 mb-1'
 
@@ -53,7 +53,13 @@ export default function ClienteCadastro() {
         </div>
         <div className="lg:col-span-2">
           <label className={ROTULO}>Como nos conheceu</label>
-          <select value={form.origem} onChange={campo('origem')} className={INP}>
+          <select value={form.origem}
+            onChange={e => {
+              const v = e.target.value
+              // Canal sem anúncio não leva o anúncio escolhido antes junto.
+              setForm(f => ({ ...f, origem: v, ...(perguntaAnuncio(v) ? {} : { anuncio: '' }) }))
+            }}
+            className={INP}>
             <option value="">Não perguntado</option>
             {ORIGENS_CLIENTE.map(o => <option key={o} value={o}>{o}</option>)}
           </select>
@@ -61,6 +67,19 @@ export default function ClienteCadastro() {
             Alimenta o relatório de canal no Financeiro.
           </span>
         </div>
+        {/* Só para quem veio por Facebook, Instagram ou WhatsApp. Opcional. */}
+        {perguntaAnuncio(form.origem) && (
+          <div className="lg:col-span-2">
+            <label className={ROTULO}>Qual anúncio?</label>
+            <select value={form.anuncio} onChange={campo('anuncio')} className={INP}>
+              <option value="">Não perguntado</option>
+              {opcoesAnuncio(form.anuncio).map(a => <option key={a} value={a}>{a}</option>)}
+            </select>
+            <span className="block text-[11px] text-slate-400 mt-0.5">
+              O vídeo que o cliente viu. Alimenta a tabela por anúncio no Financeiro.
+            </span>
+          </div>
+        )}
       </div>
     </TelaCadastro>
   )

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Megaphone, UserPlus, AlertTriangle, Info } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { tabularOrigem, coberturaGeral, SEM_ORIGEM } from '../utils/origemCliente'
+import { tabularOrigem, coberturaGeral, SEM_ORIGEM, SEM_ANUNCIO, ANUNCIO_NAO_SEI, ORIGENS_COM_ANUNCIO } from '../utils/origemCliente'
 
 const fmt = (v) => 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const pct = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 1 }) + '%'
@@ -43,6 +43,10 @@ export default function PainelOrigem({ intervalo }) {
   const geral = useMemo(() => coberturaGeral(clientes), [clientes])
 
   const canais = dados.linhas.filter(l => l.canal !== SEM_ORIGEM)
+  const anuncios = dados.anuncios
+  // "Facebook, Instagram ou WhatsApp" — sai da mesma lista que decide quando a
+  // pergunta aparece, para a frase não ficar velha se um canal entrar ou sair.
+  const canaisAnuncio = ORIGENS_COM_ANUNCIO.join(', ').replace(/, ([^,]*)$/, ' ou $1')
 
   // Enquanto ninguém tiver respondido, mostrar percentual seria inventar. A tela
   // diz o que fazer para o relatório passar a existir, em vez de exibir um
@@ -237,6 +241,81 @@ export default function PainelOrigem({ intervalo }) {
           O faturamento delas entrou em "{SEM_ORIGEM}".
         </p>
       )}
+
+      {/* Por anúncio — o segundo nível dos canais de anúncio.
+          Mesma conta da tabela de cima (sai dos mesmos laços em
+          `tabularOrigem`), só que aberta por vídeo e restrita a quem chegou
+          por Facebook, Instagram ou WhatsApp. O gasto de cada anúncio NÃO está
+          aqui: ele vive na Meta, e o custo por cliente é feito na revisão das
+          campanhas, dividindo o gasto de lá pelos clientes daqui. */}
+      <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100">
+          <h3 className="font-semibold text-slate-800">Por anúncio</h3>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Só quem chegou pelo {canaisAnuncio}, aberto pelo
+            anúncio marcado em <strong>"Qual anúncio?"</strong>. Mesma conta da tabela acima: cliente novo no
+            mês da primeira entrada, faturamento das OS concluídas no período. Quanto custou cada anúncio
+            está no Gerenciador de Anúncios da Meta.
+          </p>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-slate-100 bg-slate-50">
+                <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Anúncio</th>
+                <th className="text-right px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Clientes novos</th>
+                <th className="text-right px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">OS concluídas</th>
+                <th className="text-right px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Faturamento</th>
+                <th className="text-right px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Valor médio</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-50">
+              {anuncios.linhas.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-5 py-8 text-center">
+                    <p className="text-sm text-slate-500">Nenhum cliente do {canaisAnuncio} neste período.</p>
+                  </td>
+                </tr>
+              )}
+              {anuncios.linhas.map(l => {
+                // As duas últimas linhas são lacuna, não anúncio: aparecem
+                // apagadas para não competir com os vídeos de verdade.
+                const lacuna = l.anuncio === SEM_ANUNCIO || l.anuncio === ANUNCIO_NAO_SEI
+                return (
+                  <tr key={l.anuncio} className={`hover:bg-slate-50 ${lacuna ? 'bg-slate-50/60' : ''}`}>
+                    <td className="px-5 py-3.5">
+                      <p className={`text-sm font-medium ${lacuna ? 'text-slate-400 italic' : 'text-slate-800'}`}>{l.anuncio}</p>
+                      {l.anuncio === SEM_ANUNCIO && (
+                        <p className="text-[11px] text-slate-400 mt-0.5">Veio por um desses canais e ficou sem anúncio marcado</p>
+                      )}
+                      {l.anuncio === ANUNCIO_NAO_SEI && (
+                        <p className="text-[11px] text-slate-400 mt-0.5">Veio de anúncio, mas não lembrou qual</p>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 text-right text-sm font-semibold text-slate-700 tabular-nums">{l.novos}</td>
+                    <td className="px-5 py-3.5 text-right text-sm text-slate-600 tabular-nums">{l.ordens}</td>
+                    <td className="px-5 py-3.5 text-right text-sm font-semibold text-slate-700 tabular-nums">{fmt(l.faturamento)}</td>
+                    <td className="px-5 py-3.5 text-right text-sm text-slate-600 tabular-nums">{l.ordens > 0 ? fmt(l.ticket) : '—'}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+            {anuncios.linhas.length > 1 && (
+              <tfoot>
+                <tr className="border-t border-slate-200 bg-slate-50">
+                  <td className="px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">Total</td>
+                  <td className="px-5 py-3 text-right text-sm font-semibold text-slate-700 tabular-nums">{anuncios.novosTotal}</td>
+                  <td className="px-5 py-3 text-right text-sm text-slate-600 tabular-nums">{anuncios.ordensTotal}</td>
+                  <td className="px-5 py-3 text-right text-sm font-semibold text-slate-700 tabular-nums">{fmt(anuncios.faturamentoTotal)}</td>
+                  <td className="px-5 py-3 text-right text-sm text-slate-600 tabular-nums">
+                    {anuncios.ordensTotal > 0 ? fmt(anuncios.faturamentoTotal / anuncios.ordensTotal) : '—'}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
+      </div>
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Search, Plus, Phone, Mail, Car, Trash2, ChevronRight, X, Megaphone } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { useAuth } from '../context/AuthContext'
-import { ORIGENS_CLIENTE } from '../utils/origemCliente'
+import { ORIGENS_CLIENTE, perguntaAnuncio, opcoesAnuncio } from '../utils/origemCliente'
 import { statusColor } from './OrdensServico'
 
 export default function Clientes() {
@@ -219,6 +219,29 @@ export default function Clientes() {
                   <option value="">Não perguntado</option>
                   {ORIGENS_CLIENTE.map(o => <option key={o} value={o}>{o}</option>)}
                 </select>
+
+                {/* Qual anúncio — grava na escolha, como a origem. A opção em
+                    branco só existe enquanto não há resposta: depois dela, um
+                    anúncio errado se corrige escolhendo o certo (ou "Não sei
+                    qual"), e um clique distraído não apaga o que foi marcado. */}
+                {perguntaAnuncio(clienteDetalhe.origem) && (
+                  <div className="mt-2">
+                    <label className="block text-xs font-medium text-slate-500 mb-1">Qual anúncio?</label>
+                    <select value={clienteDetalhe.anuncio || ''}
+                      aria-label="Qual anúncio trouxe o cliente"
+                      onChange={e => {
+                        const v = e.target.value
+                        if (!v) return
+                        setClientes(prev => prev.map(c => c.id === clienteDetalhe.id ? { ...c, anuncio: v } : c))
+                      }}
+                      className={`w-full border rounded-lg px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 ${
+                        clienteDetalhe.anuncio ? 'border-slate-200 text-slate-700' : 'border-slate-200 text-slate-400'
+                      }`}>
+                      {!String(clienteDetalhe.anuncio || '').trim() && <option value="">Não perguntado</option>}
+                      {opcoesAnuncio(clienteDetalhe.anuncio).map(a => <option key={a} value={a}>{a}</option>)}
+                    </select>
+                  </div>
+                )}
               </div>
             </div>
           </div>

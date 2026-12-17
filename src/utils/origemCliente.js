@@ -44,6 +44,71 @@ export function origemDoCliente(cliente) {
   return v || SEM_ORIGEM
 }
 
+// ── Qual anúncio trouxe o cliente ───────────────────────────────────────────
+//
+// O canal diz "veio do Instagram"; o dono precisa saber QUAL VÍDEO trouxe, para
+// decidir qual anúncio continua rodando. Por isso o anúncio é um segundo nível
+// DENTRO do canal, e não mais uma opção em ORIGENS_CLIENTE: o mesmo vídeo roda
+// no Facebook, no Instagram e chama no WhatsApp, e a recepção não saberia se
+// marca o canal ou o vídeo (é o motivo de "Anúncio" ter ficado fora de lá).
+//
+// O que NÃO entra aqui é o gasto de cada anúncio. Ele está na Meta e muda todo
+// dia; o custo por cliente é calculado na revisão das campanhas, juntando o
+// gasto de lá com a contagem e o faturamento daqui.
+
+// "Não sei qual" é resposta, não lacuna: o cliente disse que veio de anúncio e
+// não lembra o vídeo. Fica num nome próprio porque o relatório a põe no fim da
+// tabela, junto com quem ficou sem resposta.
+export const ANUNCIO_NAO_SEI = 'Não sei qual'
+
+// Os anúncios, na ordem em que aparecem na tela. O nome é o começo do vídeo
+// (ou o tema dele), que é o que o cliente lembra e repete no balcão. Anúncio
+// novo entra aqui; anúncio que saiu do ar pode sair da lista sem medo — quem já
+// foi marcado com ele continua com o nome gravado na ficha e continua aparecendo
+// no relatório.
+export const ANUNCIOS = [
+  'Óleo do câmbio (mito ou verdade)',
+  'Arrefecimento Celta',
+  'Correia dentada',
+  'Revisão: Essa peça suja',
+  'Tá vendo esse carro aqui?',
+  'Aqui a gente resolve',
+  'Se você está em busca de uma empresa',
+  ANUNCIO_NAO_SEI,
+]
+
+// Os canais por onde anúncio chega. Só neles a pergunta aparece: perguntar
+// "qual anúncio?" para quem passou em frente seria uma pergunta a mais sem
+// resposta possível, e a recepção pararia de olhar o campo.
+export const ORIGENS_COM_ANUNCIO = ['Facebook', 'Instagram', 'WhatsApp']
+
+// Quem chegou por um desses canais e está sem anúncio marcado. Não é o mesmo
+// que "Não sei qual": aqui pode ser alguém que só achou o perfil ou o número,
+// sem anúncio nenhum, ou alguém a quem não perguntaram.
+export const SEM_ANUNCIO = 'Sem anúncio marcado'
+
+export function perguntaAnuncio(origem) {
+  return ORIGENS_COM_ANUNCIO.includes(String(origem || '').trim())
+}
+
+// O anúncio que conta para o relatório, ou `null` quando o cliente não veio por
+// um canal de anúncio. A origem manda: se ela foi corrigida de "Instagram" para
+// "Google", o anúncio que ficou gravado na ficha deixa de valer, sem ninguém
+// precisar lembrar de apagá-lo.
+export function anuncioDoCliente(cliente) {
+  if (!perguntaAnuncio(cliente?.origem)) return null
+  const v = String(cliente?.anuncio || '').trim()
+  return v || SEM_ANUNCIO
+}
+
+// As opções do seletor. Se a ficha tem um anúncio que já saiu da lista, ele
+// entra no fim só para esta ficha: sem isso o seletor apareceria em branco e
+// pareceria que ninguém respondeu.
+export function opcoesAnuncio(atual) {
+  const v = String(atual || '').trim()
+  return v && !ANUNCIOS.includes(v) ? [...ANUNCIOS, v] : ANUNCIOS
+}
+
 // Quando cada cliente apareceu pela primeira vez.
 //
 // O cadastro do cliente não guarda data de criação, e mesmo que guardasse a data
@@ -91,6 +156,37 @@ function linhaVazia(canal) {
   return { canal, novos: 0, ordens: 0, faturamento: 0, pctNovos: 0, pctFaturamento: 0 }
 }
 
+// Fecha a tabela "Por anúncio": valor médio, ordem e totais.
+//
+// "Não sei qual" e "Sem anúncio marcado" vão para o fim, nessa ordem, pelo mesmo
+// motivo do "Não informado" na tabela por canal: no topo pareceriam o melhor
+// anúncio da oficina. O primeiro ainda é gente que veio de anúncio; o segundo
+// talvez nem isso.
+function fecharAnuncios(porAnuncio) {
+  const peso = (a) => (a === SEM_ANUNCIO ? 2 : a === ANUNCIO_NAO_SEI ? 1 : 0)
+  const linhas = [...porAnuncio.values()]
+    .map(l => ({ ...l, ticket: l.ordens > 0 ? cent(l.faturamento / l.ordens) : 0 }))
+    .sort((a, b) => {
+      if (peso(a.anuncio) !== peso(b.anuncio)) return peso(a.anuncio) - peso(b.anuncio)
+      if (b.faturamento !== a.faturamento) return b.faturamento - a.faturamento
+      if (b.novos !== a.novos) return b.novos - a.novos
+      return a.anuncio.localeCompare(b.anuncio, 'pt-BR')
+    })
+  let novosTotal = 0, ordensTotal = 0, faturamentoTotal = 0
+  for (const l of linhas) {
+    novosTotal += l.novos
+    ordensTotal += l.ordens
+    faturamentoTotal = cent(faturamentoTotal + l.faturamento)
+  }
+  return {
+    linhas,
+    novosTotal,
+    ordensTotal,
+    faturamentoTotal,
+    semAnuncioNovos: porAnuncio.get(SEM_ANUNCIO)?.novos || 0,
+  }
+}
+
 // A tabela do painel.
 //
 // `intervalo` vem do seletor de período da tela — é ele que dá o "mês a mês,
@@ -102,10 +198,26 @@ export function tabularOrigem({ clientes, ordens, totalOrdem, intervalo }) {
     return porCanal.get(canal)
   }
 
+  // A tabela "Por anúncio" é contada nos MESMOS laços da tabela por canal, e
+  // não numa função à parte, de propósito: assim ela usa por construção o mesmo
+  // período, a mesma data de captação e a mesma regra de faturamento. Duas
+  // funções com a mesma regra copiada acabam discordando um dia, e o anúncio
+  // passaria a mostrar um número que não fecha com o canal logo acima.
+  // Só entra quem veio por canal de anúncio (`anuncioDoCliente` não nulo);
+  // cliente que sumiu do cadastro e OS sem cliente ficam de fora, porque deles
+  // não dá para dizer nem se vieram de anúncio.
+  const porAnuncio = new Map()
+  const linhaAnuncio = (anuncio) => {
+    if (!porAnuncio.has(anuncio)) porAnuncio.set(anuncio, { anuncio, novos: 0, ordens: 0, faturamento: 0 })
+    return porAnuncio.get(anuncio)
+  }
+
   const origemDe = new Map()
+  const anuncioDe = new Map()
   for (const c of clientes || []) {
     if (c?.id == null) continue
     origemDe.set(String(c.id), origemDoCliente(c))
+    anuncioDe.set(String(c.id), anuncioDoCliente(c))
   }
 
   // ── Clientes captados no período ──────────────────────────────────────────
@@ -118,6 +230,8 @@ export function tabularOrigem({ clientes, ordens, totalOrdem, intervalo }) {
       // fechar com a realidade.
       linha(origemDe.get(clienteId) || SEM_ORIGEM).novos++
       novosTotal++
+      const anuncio = anuncioDe.get(clienteId)
+      if (anuncio) linhaAnuncio(anuncio).novos++
     }
   }
 
@@ -131,6 +245,8 @@ export function tabularOrigem({ clientes, ordens, totalOrdem, intervalo }) {
       if (primeira.has(String(c.id))) continue
       linha(origemDoCliente(c)).novos++
       novosTotal++
+      const anuncio = anuncioDoCliente(c)
+      if (anuncio) linhaAnuncio(anuncio).novos++
     }
   }
 
@@ -156,6 +272,12 @@ export function tabularOrigem({ clientes, ordens, totalOrdem, intervalo }) {
     l.faturamento = cent(l.faturamento + valor)
     faturamentoTotal = cent(faturamentoTotal + valor)
     ordensTotal++
+    const anuncio = temId ? anuncioDe.get(id) : null
+    if (anuncio) {
+      const la = linhaAnuncio(anuncio)
+      la.ordens++
+      la.faturamento = cent(la.faturamento + valor)
+    }
   }
 
   // ── Percentuais ───────────────────────────────────────────────────────────
@@ -190,6 +312,7 @@ export function tabularOrigem({ clientes, ordens, totalOrdem, intervalo }) {
     // percentuais são opinião — e a tela precisa dizer isso.
     cobertura: novosTotal > 0 ? cent(((novosTotal - semOrigem.novos) / novosTotal) * 100) : 0,
     semOrigemNovos: semOrigem.novos,
+    anuncios: fecharAnuncios(porAnuncio),
   }
 }
 
