@@ -14,6 +14,43 @@ import {
   MOMENTO_ENTRADA, fotosDaEntrada, fotosDoReparo,
 } from '../utils/vistoria'
 import gerarId from '../utils/id'
+import DesenhoFoto from '../components/DesenhoFoto'
+import { DESENHOS_FOTO } from '../utils/desenhosFoto'
+
+// O quadro de uma foto que ainda falta: o desenho de como tirar (frente,
+// lateral, painel…), com o nome e a dica embaixo. Tocar no desenho já abre a
+// câmera; embaixo, Câmera e Galeria. O desenho fica em fundo branco
+// também no modo escuro (.desenho-foto, no index.css).
+function QuadroDaFoto({ cat, enviando, onCamera, onGaleria }) {
+  const desenho = DESENHOS_FOTO[cat]
+  return (
+    <div className={`rounded-xl border-2 border-dashed overflow-hidden transition-colors ${enviando ? 'border-cyan-400' : 'border-slate-300'}`}>
+      <button type="button" onClick={onCamera} disabled={enviando} aria-label={`Tirar foto: ${cat}`}
+        className="desenho-foto block w-full px-2 pt-2 pb-1.5 text-center">
+        {desenho
+          ? <DesenhoFoto categoria={cat} />
+          : <div className="aspect-video flex items-center justify-center"><Camera size={28} /></div>}
+        <p className="nome-foto text-xs font-extrabold uppercase tracking-wide mt-1">{cat}</p>
+        {desenho?.dica && <p className="dica-foto text-[10px] leading-tight mt-0.5">{desenho.dica}</p>}
+      </button>
+      {enviando ? (
+        <div className="py-2 text-center text-xs font-bold text-cyan-600 uppercase border-t border-cyan-200 bg-cyan-50">Processando...</div>
+      ) : (
+        <div className="flex border-t border-slate-200">
+          <button type="button" onClick={onCamera}
+            className="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-bold text-cyan-600 hover:bg-cyan-50 transition-colors">
+            <Camera size={16} />Câmera
+          </button>
+          <div className="w-px bg-slate-200" />
+          <button type="button" onClick={onGaleria}
+            className="flex-1 flex flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-bold text-slate-500 hover:bg-slate-50 transition-colors">
+            <ImagePlus size={16} />Galeria
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
 
 // Um item da vistoria: três estados que alternam ao clicar de novo, e um campo
 // de observação que aparece só depois de marcar algo.
@@ -283,14 +320,7 @@ export default function VistoriaEntrada() {
         <div className="p-5">
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
             {fotosPorCat.map(({ cat, lista }) => (
-              <div key={cat} className={cat === 'Outros' ? 'col-span-2 sm:col-span-1' : ''}>
-                <div className="text-xs font-bold text-slate-500 mb-2 flex items-center gap-1.5 uppercase tracking-wide">
-                  {cat}
-                  {lista.length > 1 && (
-                    <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 rounded-full">{lista.length}</span>
-                  )}
-                </div>
-
+              <div key={cat}>
                 <div className="space-y-2">
                   {lista.map((foto, idx) => (
                     <div key={foto.id}
@@ -326,30 +356,21 @@ export default function VistoriaEntrada() {
                     </div>
                   ))}
 
-                  {(cat === 'Outros' || lista.length === 0) && (
-                    <div className={`w-full aspect-video rounded-xl border-2 border-dashed flex transition-all ${
-                      uploading === cat
-                        ? 'border-cyan-400 bg-cyan-50 items-center justify-center'
-                        : 'border-slate-200'
-                    }`}>
-                      {uploading === cat ? (
-                        <span className="text-xs font-bold text-cyan-600 uppercase">Processando...</span>
-                      ) : (
-                        <>
-                          <button onClick={() => abrirUpload(cat)}
-                            className="flex-1 flex flex-col items-center justify-center gap-1.5 text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 rounded-l-[10px] transition-colors">
-                            <Camera size={20} />
-                            <span className="text-[10px] font-bold uppercase">Tirar foto</span>
-                          </button>
-                          <div className="w-px bg-slate-200 my-2" />
-                          <button onClick={() => abrirGaleria(cat)}
-                            className="flex-1 flex flex-col items-center justify-center gap-1.5 text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 rounded-r-[10px] transition-colors">
-                            <ImagePlus size={20} />
-                            <span className="text-[10px] font-bold uppercase">Galeria</span>
-                          </button>
-                        </>
+                  {/* Com foto, o nome vai embaixo dela (no Outros, o nome já
+                      está no quadro de adicionar mais). */}
+                  {lista.length > 0 && cat !== 'Outros' && (
+                    <div className="text-xs font-bold text-slate-500 flex items-center justify-center gap-1.5 uppercase tracking-wide">
+                      <CheckCircle2 size={13} className="text-green-500" />
+                      {cat}
+                      {lista.length > 1 && (
+                        <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 rounded-full">{lista.length}</span>
                       )}
                     </div>
+                  )}
+
+                  {(cat === 'Outros' || lista.length === 0) && (
+                    <QuadroDaFoto cat={cat} enviando={uploading === cat}
+                      onCamera={() => abrirUpload(cat)} onGaleria={() => abrirGaleria(cat)} />
                   )}
                 </div>
               </div>
