@@ -83,3 +83,19 @@ html.dark ::-webkit-scrollbar { width: 6px; height: 6px; }
 html.dark ::-webkit-scrollbar-track { background: #0f172a; }
 html.dark ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
 html.dark ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+/* ── DESENHOS-GUIA DAS FOTOS DA VISTORIA (components/DesenhoFoto) ──
+   Fundo branco de propósito, também no modo escuro: é um desenho. */
+.desenho-foto { background-color: #fff; color: #64748b; }
+.desenho-foto svg { width: 100%; height: auto; display: block; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.desenho-foto .fino { stroke-width: 1.4; }
+.desenho-foto .grosso { stroke-width: 3; }
+.desenho-foto .cheio { fill: #fff; }
+.desenho-foto .chao { stroke: #cbd5e1; stroke-dasharray: 4 4; stroke-width: 1.5; }
+.desenho-foto .laranja { stroke: #f97316; }
+.desenho-foto .alvo { fill: #f97316; stroke: #ea580c; }
+.desenho-foto .teto { fill: #ffedd5; stroke: #f97316; stroke-width: 1.8; }
+.desenho-foto .guia { stroke: #f97316; stroke-dasharray: 3 3; stroke-width: 1.6; }
+.desenho-foto .txt { fill: #475569; stroke: none; font: 700 17px ui-monospace, Menlo, monospace; letter-spacing: 1px; }
+.desenho-foto .nome-foto { color: #334155; }
+.desenho-foto .dica-foto { color: #94a3b8; }
