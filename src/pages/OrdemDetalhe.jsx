@@ -12,6 +12,8 @@ import { separarItens } from '../utils/itensOS'
 import { nomeVeiculo } from '../utils/datas'
 import { TIPOS_ATENDIMENTO } from '../utils/tipoAtendimento'
 import PecasDoReparador from '../components/PecasDoReparador'
+import DefeitosDoReparador from '../components/DefeitosDoReparador'
+import { defeitosParaOrcamento, servicoDoDefeito } from '../utils/defeitosDaAvaliacao'
 import { pecasParaLancar } from '../utils/pecasPorArea'
 import PedidoCotacao from '../components/PedidoCotacao'
 import CustoNaLinha from '../components/CustoNaLinha'
@@ -111,6 +113,8 @@ export default function OrdemDetalhe() {
   const [editandoItem, setEditandoItem] = useState(null)
   // Aviso depois do "Lançar no orçamento" (quantas entraram, quantas já estavam)
   const [avisoLancar, setAvisoLancar] = useState('')
+  // Aviso depois de lançar os defeitos da inspeção técnica no orçamento
+  const [avisoDefeitos, setAvisoDefeitos] = useState('')
 
   const [diagnosticoLocal, setDiagnosticoLocal] = useState(null)
   const [inspecaoLocal, setInspecaoLocal] = useState(null)
@@ -470,8 +474,8 @@ export default function OrdemDetalhe() {
                           Peça AVULSA pede o custo e a venda sai com a margem;
                           peça do cadastro já tem o custo congelado, então
                           continua pedindo o preço de venda direto. */}
-                      {it.tipo === 'peca' && !(pNum(it.valorUnitario) > 0) && !osFinalizada ? (
-                        !it.produtoId ? (
+                      {(it.tipo === 'peca' || it.tipo === 'servico') && !(pNum(it.valorUnitario) > 0) && !osFinalizada ? (
+                        it.tipo === 'peca' && !it.produtoId ? (
                           <CustoNaLinha descricao={it.descricao} margem={margemPeca}
                             onSalvar={custo => custoNaLinha(it, custo)} />
                         ) : (
@@ -787,6 +791,28 @@ export default function OrdemDetalhe() {
       + (jaEstavam ? ` ${jaEstavam} já ${jaEstavam === 1 ? 'estava' : 'estavam'} no orçamento.` : ''),
     )
     setTimeout(() => setAvisoLancar(''), 8000)
+  }
+
+  // Os defeitos que o reparador marcou nos setores da inspeção técnica (antes
+  // só iam para o papel do cliente). Entram como serviço: com o preço do
+  // catálogo quando o nome bate, senão sem preço — a linha pede o valor. O
+  // dono do serviço é quem fez a inspeção. Já lançado não entra de novo.
+  const defeitos = defeitosParaOrcamento(os)
+  function lancarDefeitos(lista) {
+    const novos = (lista || []).filter(d => !d.jaNoOrcamento)
+      .map(d => servicoDoDefeito(d, { servicos, funcionarios, tecnicoId: os.tecnicoId }))
+    if (novos.length === 0) return
+    adicionarItensOrdem(os.id, novos)
+    const semValor = novos.filter(n => !(pNum(n.valorUnitario) > 0)).length
+    const comValor = novos.length - semValor
+    const semDono = novos.filter(n => !n.mecanicoId).length
+    setAvisoDefeitos(
+      `${novos.length} ${novos.length === 1 ? 'serviço lançado' : 'serviços lançados'} no orçamento.`
+      + (comValor ? ` ${comValor} com o preço do catálogo.` : '')
+      + (semValor ? ` ${semValor} sem preço — digite o valor na lista abaixo.` : '')
+      + (semDono ? ' Escolha o reparador no lápis de cada um.' : ''),
+    )
+    setTimeout(() => setAvisoDefeitos(''), 8000)
   }
 
   // Preço digitado direto na linha da peça sem preço. Só grava quando é um
@@ -1279,6 +1305,16 @@ export default function OrdemDetalhe() {
               </div>
             )
           })()}
+          {/* Os defeitos por setor, só para ver; lançar é na aba Orçamento. */}
+          {defeitos.length > 0 && (
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+              <DefeitosDoReparador defeitos={defeitos} />
+              <button type="button" onClick={() => trocarAba('Orçamento')}
+                className="mt-2 text-xs font-semibold text-primary-600 hover:text-primary-700">
+                Lançar no orçamento →
+              </button>
+            </div>
+          )}
           <div className="bg-white rounded-xl shadow-sm border border-slate-100 p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-semibold text-slate-800 flex items-center gap-2">
@@ -1351,7 +1387,7 @@ export default function OrdemDetalhe() {
         <div className="space-y-4">
 
         {/* Parecer do reparador — é a base para montar os itens abaixo */}
-        {(os.observacoesTecnicas || os.pecasNecessarias?.length > 0) && (
+        {(os.observacoesTecnicas || os.pecasNecessarias?.length > 0 || defeitos.length > 0) && (
           <div className="bg-blue-50 border border-blue-200 rounded-xl p-5">
             <div className="flex items-center gap-2 mb-3 flex-wrap">
               <Wrench size={15} className="text-blue-600" />
@@ -1362,6 +1398,19 @@ export default function OrdemDetalhe() {
                 </span>
               )}
             </div>
+
+            {/* O que ele marcou em cada setor da inspeção técnica vem
+                primeiro: antes só ia para o papel do cliente, e um defeito
+                ficou fora do orçamento. */}
+            {defeitos.length > 0 && (
+              <div className="mb-3">
+                <DefeitosDoReparador defeitos={defeitos} onLancar={lancarDefeitos}
+                  desabilitado={osFinalizada} motivoDesabilitado="OS finalizada — reabra a OS para alterar os itens" />
+                {avisoDefeitos && (
+                  <p className="mt-2 text-xs font-medium text-green-800 bg-green-50 border border-green-200 rounded-lg px-2.5 py-1.5">{avisoDefeitos}</p>
+                )}
+              </div>
+            )}
 
             {os.observacoesTecnicas && (
               <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">{os.observacoesTecnicas}</p>
