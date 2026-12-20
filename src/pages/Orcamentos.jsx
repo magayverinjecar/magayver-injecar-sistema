@@ -123,6 +123,19 @@ export default function Orcamentos() {
     setAba('novo')
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // "Abrir" no "Quem é este número?" chega aqui com o orçamento escolhido. O
+  // pedido é apagado do endereço logo depois, para o F5 não abrir de novo.
+  useEffect(() => {
+    const id = location.state?.abrirOrcamento
+    if (id == null) return
+    navigate(location.pathname, { replace: true, state: null })
+    const orc = orcamentos.find(o => o.id === id)
+    if (!orc || (aba === 'novo' && orcamentoEditandoId === id)) return
+    const temAlgoNaTela = aba === 'novo' && (itens.length > 0 || Boolean(dados.nome))
+    if (temAlgoNaTela && !confirm('Já tem um orçamento aberto nesta tela. O que não foi salvo vai se perder. Abrir o outro?')) return
+    editarOrcamento(orc)
+  }, [location.key]) // eslint-disable-line react-hooks/exhaustive-deps
+
   function editarOrcamento(orc) {
     setDados({
       clienteId: orc.clienteId ? String(orc.clienteId) : '',

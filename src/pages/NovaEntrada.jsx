@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import gerarId from '../utils/id'
 import {
   ArrowLeft, ArrowRight, Check, User, Car, AlertTriangle,
@@ -191,6 +191,7 @@ export default function NovaEntrada() {
   const { clientes, veiculos, setClientes, setVeiculos, novaOrdem, veiculosPorCliente } = useApp()
   const { currentUser } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
 
   const [passo, setPasso] = useState(1)
   const [erros, setErros] = useState({})
@@ -253,6 +254,18 @@ export default function NovaEntrada() {
       }
     } catch {}
   }, [])
+
+  // Telefone que veio do "Quem é este número?". Entra DEPOIS do rascunho (o
+  // efeito acima roda antes) e só enquanto não há nome: com o cliente já
+  // escrito, trocar o telefone misturaria duas pessoas — aí só avisa.
+  const telefoneDaChegada = location.state?.telefone || ''
+  useEffect(() => {
+    if (!telefoneDaChegada) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- precisa entrar na fila depois do rascunho, que também é um efeito
+    setCliente(p => (p.nome.trim() ? p : { ...p, telefone: formatTelefone(telefoneDaChegada) }))
+  }, [location.key, telefoneDaChegada])
+  const telefoneNaoEntrou = telefoneDaChegada && cliente.nome.trim()
+    && ![cliente.telefone, cliente.telefone2].includes(formatTelefone(telefoneDaChegada))
 
   // Auto-save local a cada 2s
   useEffect(() => {
@@ -599,6 +612,12 @@ export default function NovaEntrada() {
             <h3 className="text-xl lg:text-sm lg:font-semibold text-slate-800 mb-0.5">Dados do Cliente</h3>
             <p className="text-sm text-slate-400 lg:hidden">Identificação e contato para cadastro</p>
           </div>
+
+          {telefoneNaoEntrou && (
+            <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+              Aqui está a entrada de {cliente.nome}, com outro telefone. O número {formatTelefone(telefoneDaChegada)} não foi colocado.
+            </p>
+          )}
 
             <div className="relative lg:mb-2">
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wide mb-1.5">Buscar cliente existente</label>

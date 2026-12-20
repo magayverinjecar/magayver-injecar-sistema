@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Search, Plus, Phone, Mail, Car, Trash2, ChevronRight, X, Megaphone } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { useAuth } from '../context/AuthContext'
@@ -8,10 +8,24 @@ import { statusColor } from './OrdensServico'
 
 export default function Clientes() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { podeVerPrecos } = useAuth()
   const { clientes, setClientes, veiculos, ordens, veiculosPorCliente, ordensPorCliente, getVeiculo, totalOrdem } = useApp()
   const [busca, setBusca] = useState('')
-  const [detalhe, setDetalhe] = useState(null)
+  // "Abrir ficha" no "Quem é este número?" chega aqui com o cliente escolhido,
+  // inclusive quando a pessoa já está nesta tela.
+  const clienteDaChegada = location.state?.clienteId ?? null
+  const [detalhe, setDetalhe] = useState(clienteDaChegada)
+  const [chegada, setChegada] = useState(location.key)
+  if (location.key !== chegada) {
+    setChegada(location.key)
+    if (clienteDaChegada != null) setDetalhe(clienteDaChegada)
+  }
+  // No celular a ficha fica embaixo da lista inteira: leva a tela até ela.
+  const fichaRef = useRef(null)
+  useEffect(() => {
+    if (clienteDaChegada != null) fichaRef.current?.scrollIntoView({ block: 'start' })
+  }, [location.key, clienteDaChegada])
 
   const filtrados = clientes.filter(c => c.nome.toLowerCase().includes(busca.toLowerCase()))
 
@@ -191,7 +205,7 @@ export default function Clientes() {
 
       {/* Painel de detalhe */}
       {clienteDetalhe && (
-        <div className="w-full lg:w-80 flex-shrink-0 space-y-4">
+        <div ref={fichaRef} className="w-full lg:w-80 flex-shrink-0 space-y-4">
           <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
               <h3 className="font-semibold text-slate-800 text-sm">{clienteDetalhe.nome}</h3>

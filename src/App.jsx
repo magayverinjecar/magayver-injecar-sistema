@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { AppProvider } from './context/AppContext'
 import { ThemeProvider } from './context/ThemeContext'
@@ -90,6 +90,15 @@ function Rota({ perm, children }) {
   return children
 }
 
+// Uma tela nova para cada OS. A tela guarda o que está sendo digitado
+// (pagamento, desconto, vistoria) enquanto está aberta, e o "Quem é este
+// número?" do topo permite pular de uma OS direto para outra: sem a `key`, o
+// pagamento digitado na primeira apareceria na segunda.
+function OrdemAberta() {
+  const { id } = useParams()
+  return <OrdemDetalhe key={id} />
+}
+
 function ProtectedLayout() {
   const { currentUser } = useAuth()
   const location = useLocation()
@@ -134,7 +143,7 @@ export default function App() {
           <Route path="ordens-servico"      element={<Rota perm="ordens-servico"><OrdensServico /></Rota>} />
           <Route path="ordens-servico/nova" element={<Rota perm="ordens-servico"><OrdemCadastro /></Rota>} />
           <Route path="ordens-servico/:id/editar" element={<Rota perm="ordens-servico"><OrdemEditar /></Rota>} />
-          <Route path="ordens-servico/:id"  element={<Rota perm="ordens-servico"><OrdemDetalhe /></Rota>} />
+          <Route path="ordens-servico/:id"  element={<Rota perm="ordens-servico"><OrdemAberta /></Rota>} />
           <Route path="orcamentos"          element={<Rota perm="orcamentos"><Orcamentos /></Rota>} />
           <Route path="servicos"            element={<Rota perm="servicos"><Servicos /></Rota>} />
           <Route path="servicos/novo"       element={<Rota perm="servicos"><ServicoCadastro /></Rota>} />
