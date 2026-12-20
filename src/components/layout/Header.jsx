@@ -2,6 +2,7 @@ import { Bell, LogOut, Sun, Moon, Menu, KeyRound } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
+import QuemEhNumero from '../QuemEhNumero'
 
 const titles = {
   '/patio': 'Quadro do Pátio',
@@ -62,6 +63,8 @@ export default function Header({ onMenuClick }) {
       </div>
 
       <div className="flex items-center gap-1 sm:gap-3 flex-shrink-0">
+        <QuemEhNumero />
+
         <button
           onClick={toggle}
           title={dark ? 'Modo claro' : 'Modo escuro'}
